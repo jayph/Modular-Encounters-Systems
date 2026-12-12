@@ -13,12 +13,11 @@ namespace ModularEncountersSystems.Zones {
 	/// <summary>
 	/// A planet-relative zone sphere. Resolved to a world position in Zone.PlanetSetup, the same way as Direction + HeightOffset.
 	/// </summary>
-	[ProtoContract]
 	public class PlanetCoordinateRadiusPair {
 
-		[ProtoMember(1)] public Vector3D Direction; //Direction From Planet Center To Surface
-		[ProtoMember(2)] public double HeightOffset; //Height Offset From Surface (Can Be Negative)
-		[ProtoMember(3)] public double Radius; //Sphere Radius
+		public Vector3D Direction; //Direction From Planet Center To Surface
+		public double HeightOffset; //Height Offset From Surface (Can Be Negative)
+		public double Radius; //Sphere Radius
 
 		public PlanetCoordinateRadiusPair() {
 
@@ -96,8 +95,7 @@ namespace ModularEncountersSystems.Zones {
 		[ProtoMember(45)] public bool UseRestrictedFactions; //Determines Whether a SpawnGroup's Current Faction Must not be Considered When Spawning
 		[ProtoMember(46)] public List<string> RestrictedFactions; //Factions Prevented from Spawning in a Zone.
 		[ProtoMember(47)] public List<KeyValuePair<Vector3D, double>> CoordinateRadiusPairs; //Additional pairs of coordinates and radii to extend the size of a zone.
-		[ProtoMember(48)] public List<PlanetCoordinateRadiusPair> PlanetCoordinateRadiusPairs; //Additional planet-relative spheres (direction, height offset, radius). Resolved into CoordinateRadiusPairs by PlanetSetup.
-		[ProtoMember(49)] public int ResolvedPlanetPairCount; //Number of entries at the end of CoordinateRadiusPairs that were added by PlanetSetup (so a repeat setup doesn't duplicate them).
+		[ProtoIgnore] public List<PlanetCoordinateRadiusPair> PlanetCoordinateRadiusPairs; //Additional planet-relative spheres (direction, height offset, radius) as read from the profile. Not saved: PlanetSetup resolves them into CoordinateRadiusPairs, which is saved. Zone.Clone copies this list by hand.
 
 		[ProtoIgnore]
 		public BoundingSphereD Sphere {
@@ -129,7 +127,6 @@ namespace ModularEncountersSystems.Zones {
 			RadiusSquared = 0;
             CoordinateRadiusPairs = new List<KeyValuePair<Vector3D, double>>();
 			PlanetCoordinateRadiusPairs = new List<PlanetCoordinateRadiusPair>();
-			ResolvedPlanetPairCount = 0;
 
 			PlanetaryZone = false;
 			PlanetName = "";
@@ -258,18 +255,10 @@ namespace ModularEncountersSystems.Zones {
 
 		/// <summary>
 		/// Converts the planet-relative pairs (Direction, HeightOffset, Radius) into world positions and adds them to CoordinateRadiusPairs.
-		/// Uses the same surface and height logic as the main Coordinates in PlanetSetup. Any entries added by an earlier
-		/// call are removed first, so running PlanetSetup again does not duplicate them.
+		/// Uses the same surface and height logic as the main Coordinates in PlanetSetup. The planet-relative entries are cleared
+		/// afterwards, so running PlanetSetup again does not add them a second time.
 		/// </summary>
 		private void ResolvePlanetCoordinateRadiusPairs(PlanetEntity planet) {
-
-			if (ResolvedPlanetPairCount > 0) {
-
-				var removeCount = Math.Min(ResolvedPlanetPairCount, CoordinateRadiusPairs.Count);
-				CoordinateRadiusPairs.RemoveRange(CoordinateRadiusPairs.Count - removeCount, removeCount);
-				ResolvedPlanetPairCount = 0;
-
-			}
 
 			if (PlanetCoordinateRadiusPairs == null || PlanetCoordinateRadiusPairs.Count == 0)
 				return;
@@ -289,9 +278,10 @@ namespace ModularEncountersSystems.Zones {
 
 				surface += pair.Direction * pair.HeightOffset;
 				CoordinateRadiusPairs.Add(new KeyValuePair<Vector3D, double>(surface, pair.Radius));
-				ResolvedPlanetPairCount++;
 
 			}
+
+			PlanetCoordinateRadiusPairs.Clear();
 
 		}
 
@@ -923,7 +913,16 @@ namespace ModularEncountersSystems.Zones {
 		public Zone Clone() {
 
 			var data = MyAPIGateway.Utilities.SerializeToBinary<Zone>(this);
-			return MyAPIGateway.Utilities.SerializeFromBinary<Zone>(data);
+			var clone = MyAPIGateway.Utilities.SerializeFromBinary<Zone>(data);
+
+			//PlanetCoordinateRadiusPairs is not serialized, so copy it onto the clone by hand.
+			if (this.PlanetCoordinateRadiusPairs != null && this.PlanetCoordinateRadiusPairs.Count > 0) {
+
+				clone.PlanetCoordinateRadiusPairs = new List<PlanetCoordinateRadiusPair>(this.PlanetCoordinateRadiusPairs);
+
+			}
+
+			return clone;
 
 		}
 
